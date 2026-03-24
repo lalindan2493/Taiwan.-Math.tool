@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高中數學互動繪圖大師 Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --primary: #007bff; --success: #28a745; --bg: #f4f7f6; --text: #333; --panel: #fff; }
+        body { font-family: "Microsoft JhengHei", system-ui, sans-serif; background: var(--bg); margin: 0; padding: 15px; color: var(--text); }
+        .container { max-width: 1200px; margin: 0 auto; background: var(--panel); padding: 20px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.05); }
+        .grid-main { display: grid; grid-template-columns: 320px 1fr; gap: 20px; }
+        @media (max-width: 950px) { .grid-main { grid-template-columns: 1fr; } }
+        
+        /* 簡約專業風格面板 */
+        .panel { background: #fff; padding: 20px; border-radius: 12px; border: 1px solid #eee; }
+        .panel-header { font-size: 1.2rem; font-weight: bold; margin-bottom: 15px; color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 8px; }
+        
+        /* 輸入控制 */
+        label { font-size: 0.9rem; font-weight: 600; color: #555; display: block; margin-bottom: 5px; }
+        select, input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 15px; box-sizing: border-box; font-size: 1rem; transition: border-color 0.2s; }
+        select:focus, input:focus { border-color: var(--primary); outline: none; }
+        .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        
+        /* 圖表區 */
+        .chart-section { display: flex; flex-direction: column; gap: 20px; }
+        .chart-container { background: white; border-radius: 12px; padding: 10px; border: 1px solid #eee; height: 450px; position: relative; }
+        
+        /* 練習題區 */
+        .practice-panel { background: #f8f9fa; padding: 20px; border-radius: 12px; border: 1px solid #e9ecef; }
+        .practice-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .btn { padding: 8px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn:hover { opacity: 0.9; }
+        
+        #questionText { font-size: 1.1rem; background: #fff; padding: 15px; border-radius: 8px; border-left: 4px solid var(--primary); margin-bottom: 15px; line-height: 1.6; }
+        #feedback { font-weight: bold; padding: 10px; border-radius: 6px; display: none; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="grid-main">
+        <div class="panel">
+            <div class="panel-header">函數設置</div>
+            <label>1. 選擇函數類型</label>
+            <select id="funcType" onchange="initInputs()">
+                <optgroup label="多項式">
+                    <option value="linear">一次函數 y = ax + b</option>
+                    <option value="quadratic" selected>二次函數 y = ax² + bx + c</option>
+                    <option value="cubic">三次曲線 y = ax³ + ...</option>
+                </optgroup>
+                <optgroup label="指對數">
+                    <option value="exp">指數函數 y = k·a^x</option>
+                    <option value="log">對數函數 y = k·log_a(x)</option>
+                </optgroup>
+                <optgroup label="三角函數">
+                    <option value="sin">正弦 y = a·sin(bx + c)</option>
+                    <option value="cos">餘弦 y = a·cos(bx + c)</option>
+                    <option value="tan">正切 y = a·tan(bx)</option>
+                </optgroup>
+                <optgroup label="特殊型">
+                    <option value="rational">有理分式 y = a/(x-h) + k</option>
+                    <option value="abs">絕對值 y = a|x-h| + k</option>
+                </optgroup>
+            </select>
+
+            <label>2. 調整參數</label>
+            <div id="paramInputs" class="param-grid"></div>
+        </div>
+
+        <div class="chart-section">
+            <div class="chart-container">
+                <canvas id="mathChart"></canvas>
+            </div>
+
+            <div class="practice-panel">
+                <div class="practice-header">
+                    <div style="font-size:1.2rem; font-weight:bold; color:#555;">互動挑戰 (108課綱核心)</div>
+                    <div>
+                        <button class="btn btn-primary" onclick="changeQuestion(-1)">上一題</button>
+                        <span id="questionNum" style="margin: 0 10px; font-weight:bold;">1 / 25</span>
+                        <button class="btn btn-primary" onclick="changeQuestion(1)">下一題</button>
+                    </div>
+                </div>
+                <div id="questionText">載入中...</div>
+                <button class="btn btn-success" style="width:100%" onclick="checkAnswer()">驗證圖形</button>
+                <div id="feedback"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let mathChart;
+const config = {
+    linear: { f: "ax+b", p: ['a', 'b'], d: [1, 0] },
+    quadratic: { f: "ax²+bx+c", p: ['a', 'b', 'c'], d: [1, 0, 0] },
+    cubic: { f: "ax³+bx²+cx+d", p: ['a', 'b', 'c', 'd'], d: [1, 0, 0, 0] },
+    exp: { f: "k·a^x", p: ['a', 'k'], d: [2, 1] },
+    log: { f: "k·log_a(x)", p: ['a', 'k'], d: [2, 1] },
+    sin: { f: "a·sin(bx+c)", p: ['a', 'b', 'c'], d: [1, 1, 0] },
+    cos: { f: "a·cos(bx+c)", p: ['a', 'b', 'c'], d: [1, 1, 0] },
+    tan: { f: "a·tan(bx)", p: ['a', 'b'], d: [1, 1] },
+    rational: { f: "a/(x-h)+k", p: ['a', 'h', 'k'], d: [1, 0, 0] },
+    abs: { f: "a|x-h|+k", p: ['a', 'h', 'k'], d: [1, 0, 0] }
+};
+
+// --- 25題互動練習題庫 ---
+const questions = [
+    // 一次函數
+    { type: "linear", q: "請調整參數，畫出通過原點 (0,0) 且斜率為 2 的直線。", check: (p)=> p.a===2 && p.b===0 },
+    { type: "linear", q: "請畫出一條「水平線」，且通過 y = -3。", check: (p)=> p.a===0 && p.b===-3 },
+    { type: "linear", q: "請畫出與直線 y = 3x - 5 「平行」，但通過 y 軸截距為 4 的直線。", check: (p)=> p.a===3 && p.b===4 },
+    // 二次函數
+    { type: "quadratic", q: "畫出頂點為原點 (0,0)，且開口向下的拋物線。", check: (p)=> p.a<0 && p.b===0 && p.c===0 },
+    { type: "quadratic", q: "畫出頂點為 (2, -1) 的拋物線 (提示：y=a(x-h)²+k 展開，或利用對稱軸 -b/2a)。", check: (p)=> p.a!==0 && (-p.b/(2*p.a))===2 && (p.a*4 + p.b*2 + p.c)===-1 },
+    { type: "quadratic", q: "請調整參數，讓拋物線與 x 軸「恰有一交點」於 x = 3。", check: (p)=> { const D=p.b*p.b-4*p.a*p.c; return Math.abs(D)<0.01 && (-p.b/(2*p.a))===3 && p.a!==0; } },
+    { type: "quadratic", q: "請畫出一條不與 x 軸相交，且通過 (0, 5) 的拋物線。", check: (p)=> { const D=p.b*p.b-4*p.a*p.c; return D<0 && p.c===5 && p.a>0; } },
+    // 三次函數
+    { type: "cubic", q: "畫出對稱中心為原點，且通過 (1, 2) 的三次曲線 y = ax³。", check: (p)=> p.a===2 && p.b===0 && p.c===0 && p.d===0 },
+    { type: "cubic", q: "請調整參數，畫出具有「兩個極值點」的三次曲線。", check: (p)=> { const b=p.b, a=p.a, c=p.c; return (4*b*b - 12*a*c) > 0; } },
+    // 指對數函數
+    { type: "exp", q: "請畫出底數為 3，且通過 (0, 1) 的指數函數 y = a^x。", check: (p)=> Math.abs(p.a-3)<0.01 && p.k===1 },
+    { type: "exp", q: "畫出具有「衰減」特性的指數函數 (提示：底數介於 0 與 1 之間)。", check: (p)=> p.a>0 && p.a<1 && p.k>0 },
+    { type: "log", q: "請畫出底數為 10 的對數函數 y = log₁₀(x)。", check: (p)=> Math.abs(p.a-10)<0.01 && p.k===1 },
+    { type: "log", q: "請調整參數，讓對數圖形通過點 (2, 2)。", check: (p)=> Math.abs(p.k * (Math.log(2)/Math.log(p.a)) - 2) < 0.1 },
+    // 三角函數
+    { type: "sin", q: "畫出振幅為 3，週期為 2π (b=1) 的正弦波 y = 3sin(x)。", check: (p)=> p.a===3 && p.b===1 && p.c===0 },
+    { type: "sin", q: "請調整參數，將正弦波 y=sin(x) 向右平移 π/2 單位 (提示：c 設為 -π/2 ≈ -1.57)。", check: (p)=> p.a===1 && p.b===1 && Math.abs(p.c+1.57)<0.1 },
+    { type: "cos", q: "畫出週期縮短為 π (b=2) 的餘弦波 y = cos(2x)。", check: (p)=> Math.abs(p.a-1)<0.01 && p.b===2 && p.c===0 },
+    { type: "tan", q: "畫出週期為 π (b=1)，且在 x=π/2 處有漸近線的正切函數。", check: (p)=> p.a===1 && p.b===1 },
+    // 特殊型
+    { type: "rational", q: "畫出漸近線為 x=0 與 y=0 (原點對稱) 的雙曲線 y=1/x。", check: (p)=> p.a===1 && p.h===0 && p.k===0 },
+    { type: "rational", q: "將雙曲線 y=1/x 向上平移 3 單位，向左平移 2 單位 (頂點為 (-2,3))。", check: (p)=> p.a===1 && p.h===-2 && p.k===3 },
+    { type: "rational", q: "畫出一條不與直線 y=2 相交的有理函數 (k=2)。", check: (p)=> p.a!==0 && p.k===2 },
+    { type: "abs", q: "畫出頂點為 (1, 2) 的 V 字形絕對值函數。", check: (p)=> p.a>0 && p.h===1 && p.k===2 },
+    { type: "abs", q: "畫出開口向下，且對稱於 x=-2 的絕對值函數。", check: (p)=> p.a<0 && p.h===-2 },
+    // 綜合題
+    { type: "linear", q: "請畫出一條與 x 軸、y 軸皆無交點的直線 (水平線 y=0 除外)。", check: (p)=> p.a===0 && p.b!==0 },
+    { type: "quadratic", q: "畫出通過 (1,0) 與 (3,0) 兩點的二次函數 (提示：y=a(x-1)(x-3))。", check: (p)=> p.a!==0 && (-p.b/(2*p.a))===2 && D = (p.b**2-4*p.a*p.c) > 0 }, // 簡化判斷
+    { type: "sin", q: "請畫出在 x=0 時，y 值為 0 且圖形呈下降趨勢的正弦函數 (提示：a=-1 或 c=π)。", check: (p)=> (p.a===-1 && p.b===1 && p.c===0) || (p.a===1 && p.b===1 && Math.abs(p.c-3.14)<0.1) }
+];
+
+let currentQIdx = 0;
+
+function updateQuestionUI() {
+    const q = questions[currentQIdx];
+    document.getElementById('questionNum').innerText = `${currentQIdx + 1} / ${questions.length}`;
+    document.getElementById('questionText').innerText = q.q;
+    document.getElementById('funcType').value = q.type;
+    initInputs(); // 載入題目對應的函數類型
+    document.getElementById('feedback').style.display = 'none';
+}
+
+function changeQuestion(dir) {
+    currentQIdx += dir;
+    if (currentQIdx < 0) currentQIdx = questions.length - 1;
+    if (currentQIdx >= questions.length) currentQIdx = 0;
+    updateQuestionUI();
+}
+
+function checkAnswer() {
+    const q = questions[currentQIdx];
+    const p = {};
+    config[q.type].p.forEach(v => p[v] = parseFloat(document.getElementById('v_'+v).value) || 0);
+    
+    const isCorrect = q.check(p);
+    const feedback = document.getElementById('feedback');
+    feedback.style.display = 'block';
+    
+    if (isCorrect) {
+        feedback.innerText = "🎉 太棒了！圖形完全正確！";
+        feedback.style.background = "#d4edda";
+        feedback.style.color = "#155724";
+    } else {
+        feedback.innerText = "❌ 圖形不太對喔，再試著調整參數看看！";
+        feedback.style.background = "#f8d7da";
+        feedback.style.color = "#721c24";
+    }
+}
+
+// --- 繪圖核心 (同前一版，優化介面) ---
+function initInputs() {
+    const type = document.getElementById('funcType').value;
+    const container = document.getElementById('paramInputs');
+    container.innerHTML = '';
+    config[type].p.forEach((p, i) => {
+        container.innerHTML += `<div><label>${p}</label><input type="number" id="v_${p}" value="${config[type].d[i]}" step="0.1" oninput="draw()"></div>`;
+    });
+    draw();
+}
+
+function calcY(type, x, p) {
+    switch(type) {
+        case 'linear': return p.a * x + p.b;
+        case 'quadratic': return p.a * x**2 + p.b * x + p.c;
+        case 'cubic': return p.a * x**3 + p.b * x**2 + p.c * x + p.d;
+        case 'exp': return p.k * Math.pow(Math.abs(p.a), x);
+        case 'log': return x > 0 ? p.k * (Math.log(x) / Math.log(p.a > 0 && p.a !== 1 ? p.a : 10)) : null;
+        case 'sin': return p.a * Math.sin(p.b * x + p.c);
+        case 'cos': return p.a * Math.cos(p.b * x + p.c);
+        case 'tan': let t = p.a * Math.tan(p.b * x); return Math.abs(t) > 15 ? null : t;
+        case 'rational': return Math.abs(x - p.h) < 0.1 ? null : (p.a / (x - p.h))) + p.k;
+        case 'abs': return p.a * Math.abs(x - p.h) + p.k;
+    }
+}
+
+function draw() {
+    const type = document.getElementById('funcType').value;
+    const p = {};
+    config[type].p.forEach(v => p[v] = parseFloat(document.getElementById('v_'+v).value) || 0);
+    
+    const labels = [], data = [];
+    for (let x = -10; x <= 10; x += 0.1) {
+        labels.push(x.toFixed(1));
+        data.push(calcY(type, x, p));
+    }
+
+    if (mathChart) mathChart.destroy();
+    mathChart = new Chart(document.getElementById('mathChart'), {
+        type: 'line',
+        data: { labels: labels, datasets: [{ data: data, borderColor: '#007bff', borderWidth: 3, pointRadius: 0, fill: false, spanGaps: false }]},
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: { y: { min: -10, max: 10, grid: { color: '#f1f1f1' } }, x: { grid: { color: '#f1f1f1' }, ticks: { maxTicksLimit: 10 } } },
+            plugins: { legend: { display: false } }
+        }
+    });
+}
+
+// 初始啟動
+updateQuestionUI();
+</script>
+</body>
+</html>
